@@ -1,5 +1,6 @@
 <!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>LČ telpu-O 2026 · interactive route guide</title><style>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%23fff'/%3E%3Cpath d='M32 9 L57 52 H7 Z' fill='none' stroke='%23d6006f' stroke-width='7' stroke-linejoin='miter'/%3E%3C/svg%3E">
+<title>JurisRitums_telpuO</title><style>
 :root{--A:#e62828;--B:#1470dc;--C:#28962a}
 *{box-sizing:border-box}body{font:15px/1.45 system-ui,sans-serif;margin:0;color:#1d1d1f;background:#f6f6f8}
 header{padding:12px 16px;background:#fff;border-bottom:1px solid #ddd}h1{font-size:20px;margin:0}header p{margin:4px 0 0;font-size:13px;color:#555}
@@ -253,9 +254,9 @@ function hotSet(){const L=hotList().slice().sort((a,b)=>b.ex-a.ex).slice(0,6).fi
 function cumArr(arr){const o=[];let t=0;for(let i=0;i<arr.length;i++){if(arr[i]==null){for(;i<arr.length;i++)o.push(null);break}t+=arr[i];o.push(t)}return o}
 function fullSplits(){const m={};D.stg.forEach((S,i)=>S.sp.forEach(([ri,v])=>{(m[ri]=m[ri]||new Array(D.legs.length).fill(null))[i]=v}));return m}
 /* ---------- tabs ---------- */
-const TN=['My splits','My route','Whole course','Hot-spots','Calibrate','Planner'];
+const TN=['My splits','My route','Whole course','Hot-spots','Calibrate','Planner','Everyone'];
 function tabs(){const tb=$('tabs');if(!tb)return;tb.innerHTML=TN.map((t,i)=>`<button class="mb ${i==TAB?'on':''}" data-t="${i}">${t}</button>`).join('');tb.onclick=e=>{const b=e.target.closest('button');if(b){TAB=+b.dataset.t;tabs()}};
- const fn=[tabSplits,tabRoute,tabCourse,tabHot,tabCal,tabPlan][TAB];$('tabbody').innerHTML='';fn()}
+ const fn=[tabSplits,tabRoute,tabCourse,tabHot,tabCal,tabPlan,tabComm][TAB];$('tabbody').innerHTML='';fn()}
 function parseT(s){s=s.trim();if(!s)return null;if(s.includes(':')){const p=s.split(':').map(Number);if(p.some(isNaN))return null;return p.reduce((a,x)=>a*60+x,0)}const n=Number(s);return isNaN(n)?null:n}
 function pickMe(i){CSP=null;me=i;saveMy();buildSum();try{grpBox()}catch(e){}tabs()}
 function tabSplits(){const M=mineArr();let h=`<div class="note"><b>Your splits per control</b> — each leg compared with the best and median of the groups that ran this course and with our model for the route you marked. Runner: ${picker('who2','search any runner…')} ${me>=0&&!CSP?`<span class="gc on" id="t1clr">${rlab(me)} ✕</span>`:''}${CSP?'<span class="gc on" id="cspclr">custom splits ✕</span>':''}</div>
@@ -335,6 +336,53 @@ function tabPlan(){const opt=(v)=>LOCS.map(k=>`<option value="${k}" ${k==v?'sele
  $('pfa').onchange=go;$('pfb').onchange=go;$('psw').onclick=()=>{const x=$('pfa').value;$('pfa').value=$('pfb').value;$('pfb').value=x;go()};go()}
 /* speed select for the replay / play-all */
 $('pspd').onchange=()=>{PSPD=+$('pspd').value};$('bpa').onclick=()=>playAll();$('brc').onclick=()=>{if(RC){stop();show()}else raceStart()};
+/* ===================== EVERYONE'S ROUTES (save under my name, see what others chose) ===================== */
+const COMM_OK=/^https?:$/.test(location.protocol);
+COL['☆']='#6d4c41';
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+let COMM={course:null,rows:null,err:null,loading:false};
+async function commLoad(force){if(!COMM_OK){COMM.err='Saving and sharing routes works on the public website only.';return}
+ if(!force&&COMM.course==CR&&COMM.rows)return;COMM.loading=true;COMM.err=null;try{const r=await fetch('/api/routes?course='+encodeURIComponent(CR),{cache:'no-store'});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);COMM.rows=j.rows||[];COMM.course=CR}catch(e){COMM.rows=null;COMM.err='Could not load shared routes ('+e.message+').'}COMM.loading=false}
+async function commSave(){const msg=$('cmsg');const set=t=>{if(msg)msg.textContent=t};
+ if(CR=='PLAN'){set('Not available in planner view — open a course first.');return}
+ if(!(me>=0)){set('Pick your name first (search box above).');return}
+ if(!$('ccon').checked){set('Please tick the box to confirm.');return}
+ const mk=MY[CR]||{},cu=CUS[CR]||{},marks={},custom={};
+ D.legs.forEach((l,i)=>{const m=marked(i);if(!m)return;marks[i]=m;if(m=='★'){const x=cu[i];if(x&&x.segs)custom[i]={segs:x.segs}}});
+ if(!Object.keys(marks).length){set('Nothing to save yet: mark “I ran A/B/C” (or draw ★) on your legs first.');return}
+ const r=D.R[me];set('Saving…');
+ try{const res=await fetch('/api/routes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({course:CR,runner:r[1],group:D.GR[r[0]],consent:true,marks,custom})});const j=await res.json().catch(()=>({}));
+  if(!res.ok){set('Could not save: '+(j.error||res.status));return}
+  set('✓ Saved '+j.saved+' leg(s) under '+r[1]+'. Everyone can now see them below.');try{window.__track&&window.__track('Save routes',{course:CR})}catch(e){}await commLoad(true);commTable()}catch(e){set('Could not save ('+e.message+').')}}
+function commTable(){const box=$('ctab');if(!box)return;
+ if(COMM.loading){box.innerHTML='<div class="note">Loading…</div>';return}
+ if(COMM.err){box.innerHTML='<div class="note">'+esc(COMM.err)+'</div>';return}
+ const rows=COMM.rows||[];if(!rows.length){box.innerHTML='<div class="note">Nobody has saved routes for this course yet. Be the first!</div>';return}
+ const by={};rows.forEach(x=>{(by[x.leg]=by[x.leg]||[]).push(x)});const people={};rows.forEach(x=>{(people[x.runner]=people[x.runner]||{g:x.grp,legs:{}}).legs[x.leg]=x.variant});
+ const nm=a=>{const s=a.slice(0,6).map(x=>esc(x.runner.split(' (')[0])).join(', ');return s+(a.length>6?' +'+(a.length-6):'')};
+ let h=`<div class="note"><b>${Object.keys(people).length}</b> runner(s) have saved routes for this course. Click a leg to open it; ▶ shows a drawn route on the map.</div><div style="max-height:520px;overflow:auto"><table><tr><th>Leg</th><th>A</th><th>B</th><th>C</th><th>★ drawn</th></tr>`;
+ D.legs.forEach((l,i)=>{const a=by[i]||[];if(!a.length)return;const g=v=>a.filter(x=>x.variant==v);
+  const cell=v=>{const z=g(v);return z.length?`<b>${z.length}</b> <small>${nm(z)}</small>`:'<span style="color:#aaa">–</span>'};
+  const dr=g('★').map(x=>`<button class="mb" data-view="${esc(x.runner)}" data-leg="${i}" title="show ${esc(x.runner)}'s drawn route">▶ ${esc(x.runner.split(' (')[0])}</button>`).join(' ')||'<span style="color:#aaa">–</span>';
+  h+=`<tr class="sl" data-i="${i}"><td>${esc(l.title.replace(' (prize stage)',''))}</td><td>${cell('A')}</td><td>${cell('B')}</td><td>${cell('C')}</td><td>${dr}</td></tr>`});
+ h+='</table></div>';
+ h+='<details style="margin-top:8px"><summary class="note" style="cursor:pointer">Who saved what (per runner)</summary><div class="note">'+Object.keys(people).sort().map(n=>`<div><b>${esc(n)}</b>: ${D.legs.map((l,i)=>people[n].legs[i]||'·').join(' ')}</div>`).join('')+'<div style="color:#888">legs in order; “·” = not saved (route A)</div></div></details>';
+ box.innerHTML=h;
+ box.querySelectorAll('tr.sl').forEach(r=>r.onclick=e=>{if(e.target.closest('button'))return;pickLeg(+r.dataset.i);window.scrollTo({top:0,behavior:'smooth'})});
+ box.querySelectorAll('button[data-view]').forEach(b=>b.onclick=()=>commView(b.dataset.view,+b.dataset.leg))}
+async function commView(runner,i){try{const r=await fetch('/api/routes?course='+encodeURIComponent(CR)+'&runner='+encodeURIComponent(runner)+'&leg='+i,{cache:'no-store'});const j=await r.json();if(!r.ok)throw new Error(j.error);
+  const segs=(j.segs||[]).map(s=>s.t=='walk'?{t:'walk',f:+s.f,pts:s.pts.map(p=>[+p[0],+p[1]]),m:+s.m||0,txt:`Floor ${FLN[s.f]}: walk ${Math.round(+s.m||0)} m (drawn by ${runner.split(' (')[0]})`}:{t:'stair',f:+s.f,f2:+s.f2,wing:String(s.wing).slice(0,1),up:!!s.up,fl:1,m:0,p1:s.p1.map(Number),p2:s.p2.map(Number),txt:`${String(s.wing).slice(0,1)} stairs ${s.up?'UP':'DOWN'}: floor ${FLN[s.f]} → floor ${FLN[s.f2]}`});
+  const l=D.legs[i];l.vars=l.vars.filter(v=>v.n!='☆');l.vars.push({n:'☆',custom:true,who:runner,m:Math.round(segs.reduce((a,s)=>a+(s.m||0),0)),fl:segs.filter(s=>s.t=='stair').length,segs});applyTimes();pickLeg(i);vi=l.vars.length-1;si=0;render();window.scrollTo({top:0,behavior:'smooth'})}catch(e){const m=$('cmsg');if(m)m.textContent='Could not load that route ('+e.message+').'}}
+function tabComm(){
+ let h=`<div class="note"><b>Save my routes · see everyone's.</b> Mark “I ran A/B/C” or draw your own ★ on your legs, then save them under your name. Saved routes are <b>public</b>: everyone can see which route each runner chose.</div>`;
+ if(CR=='PLAN'){$('tabbody').innerHTML=h+'<div class="note">Open a course first (planner view cannot be saved).</div>';return}
+ h+=`<div style="margin:8px 0;padding:8px;border:1px solid #e0e0e4;border-radius:8px"><div><b>1 · Who are you?</b> ${picker('who3','search your name…')} ${me>=0&&!CSP?`<span class="gc on" id="t3clr">${esc(rlab(me))} ✕</span>`:''}</div>
+ <div style="margin-top:6px"><label><input type="checkbox" id="ccon"> <b>2 · I confirm this is me.</b> I agree that my name, group and route choices (and routes I drew) are saved and shown publicly on this website.</label></div>
+ <div style="margin-top:6px"><button class="mb on" id="csave">💾 Save my routes for this course</button> <span id="cmsg" class="note"></span></div></div>
+ <div style="display:flex;gap:8px;align-items:center"><b>Everyone's routes · ${esc(CR)}</b><button class="mb" id="cref">↻ refresh</button></div><div id="ctab"><div class="note">Loading…</div></div>`;
+ $('tabbody').innerHTML=h;bindPick('who3',i=>pickMe(i));const c=$('t3clr');if(c)c.onclick=()=>{me=-1;saveMy();buildSum();try{grpBox()}catch(e){}tabs()};
+ $('csave').onclick=commSave;$('cref').onclick=async()=>{await commLoad(true);commTable()};
+ commLoad(false).then(commTable)}
 /* ===================== HELP & LEGEND ===================== */
 (function(){
 const css=document.createElement('style');css.textContent=`#helpm{display:none;position:fixed;inset:0;z-index:100000;background:#0008;overflow:auto}#helpm .hb{max-width:860px;margin:24px auto;background:#fff;border-radius:12px;padding:16px 20px 22px;box-shadow:0 8px 30px #0006;position:relative;font-size:14px;line-height:1.5}#helpm h2{margin:0 0 4px;font-size:20px}#helpm h3{margin:14px 0 4px;font-size:15px}#helpm details{border-top:1px solid #e5e5e8;padding:6px 0}#helpm summary{cursor:pointer;font-weight:700;font-size:15px}#helpm table{margin:6px 0}#helpm td{vertical-align:middle}#helpm .x{position:absolute;right:12px;top:10px;font-size:20px;cursor:pointer;border:0;background:none}#helpm svg{vertical-align:middle}#helpm .k{display:inline-block;padding:0 6px;border:1px solid #bbb;border-radius:5px;background:#f6f6f8;font-size:12.5px}#hb{margin-left:10px;border:2px solid #1d1d1f;background:#1d1d1f;color:#fff;border-radius:16px;padding:3px 12px;font-size:13px;cursor:pointer;vertical-align:middle}`;document.head.appendChild(css);
