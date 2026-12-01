@@ -473,7 +473,7 @@ const H=`<div id="helpm"><div class="hb"><button class="x" id="hx" title="close"
 <li><b>Leg buttons</b>: one button per leg (control → control). Pick one.</li>
 <li><b>A / B / C boxes</b> above the map: the route options for that leg. A is always the model's best.</li>
 <li>Step through with <b>Next ▶</b> / <b>Back</b>, the <span class="k">←</span> <span class="k">→</span> keys, or <b>Play all</b> (<span class="k">Space</span> = play/pause). The dot is you; the map switches floor when you take stairs.</li>
-<li><b>Zoom the map</b>: the <b>＋ − ⤢</b> buttons in the map's top-right corner, the <span class="k">+</span> / <span class="k">−</span> keys, or <b>Ctrl + mouse wheel</b>. When zoomed in, drag the map with the mouse to move around (or <span class="k">Shift</span> + arrow keys). <span class="k">0</span> or ⤢ shows the whole map again. Zoom resets when you open another leg. It also works while drawing your own route.</li>
+<li><b>Zoom the map</b> (the percentage is relative to the original map image, so <b>100% = original size</b>, marked in green; the whole map fits at whatever % your window allows, and you can zoom out to 20%): the <b>＋ − 1:1 ⤢</b> buttons in the map's top-right corner, the <span class="k">+</span> / <span class="k">−</span> keys, or <b>Ctrl + mouse wheel</b>. When zoomed in, drag the map with the mouse to move around (or <span class="k">Shift</span> + arrow keys). <span class="k">1</span> or <b>1:1</b> = original size, <span class="k">0</span> or ⤢ = fit to the window. Zoom resets when you open another leg. It also works while drawing your own route.</li>
 <li>Top bar: <b>running speed</b> (km/h) and <b>seconds per flight</b>. Change them and every time on the page recalculates (saved in your browser).</li></ol></details>
 <details><summary>2 · Symbols on the map</summary><table>
 <tr><td>${line('#e62828')}${line('#1470dc')}${line('#28962a')}${line('#00a3ad')}</td><td><b>Route colours</b>: red <b>A</b> = the model's best route, blue <b>B</b> and green <b>C</b> = real alternatives (a different choice of stairs), teal <b>★</b> = a route you drew yourself. Everything for that route (lines, dot, stair symbols) uses its colour.</td></tr>
@@ -580,18 +580,20 @@ loadCfg(()=>{});
 (function(){
 const mw=$('mapwrap');if(!mw||!mw.parentNode)return;
 const clip=document.createElement('div');clip.id='mapclip';mw.parentNode.insertBefore(clip,mw);clip.appendChild(mw);
-const css=document.createElement('style');css.textContent='#mapclip{position:relative;overflow:hidden;border-radius:6px}#mapwrap{transform-origin:0 0;will-change:transform}#zb{position:absolute;right:8px;top:8px;z-index:5;display:flex;gap:4px;line-height:1}#zb button{width:30px;height:30px;border:1px solid #888;background:#fffffff0;border-radius:6px;font-size:17px;cursor:pointer;padding:0}#zb button:hover{background:#eef}#zb span{align-self:center;background:#fffffff0;border:1px solid #bbb;border-radius:6px;padding:4px 6px;font:12px Arial;color:#333;min-width:38px;text-align:center}';document.head.appendChild(css);
-const zb=document.createElement('div');zb.id='zb';zb.innerHTML='<button data-z="in" title="Zoom in (+ key, Ctrl+mouse wheel)">+</button><button data-z="out" title="Zoom out (− key, Ctrl+mouse wheel)">−</button><button data-z="fit" title="Fit whole map (0 key)">⤢</button><span id="zl">100%</span>';clip.appendChild(zb);
+const css=document.createElement('style');css.textContent='#mapclip{position:relative;overflow:hidden;border-radius:6px}#mapwrap{transform-origin:0 0;will-change:transform}#zb{position:absolute;right:8px;top:8px;z-index:5;display:flex;gap:4px;line-height:1}#zb button{width:30px;height:30px;border:1px solid #888;background:#fffffff0;border-radius:6px;font-size:17px;cursor:pointer;padding:0}#zb button:hover{background:#eef}#zb span{align-self:center;background:#fffffff0;border:1px solid #bbb;border-radius:6px;padding:4px 6px;font:12px Arial;color:#333;min-width:38px;text-align:center;white-space:nowrap}';document.head.appendChild(css);
+const zb=document.createElement('div');zb.id='zb';zb.innerHTML='<button data-z="in" title="Zoom in (+ key, Ctrl+mouse wheel)">+</button><button data-z="out" title="Zoom out (− key, Ctrl+mouse wheel)">−</button><button data-z="one" title="Original size = 100% (1 key)" style="font-size:12px">1:1</button><button data-z="fit" title="Fit map to the window (0 key)">⤢</button><span id="zl">100%</span>';clip.appendChild(zb);
 let s=1,x=0,y=0;const MAX=6;
-function clamp(){const W=mw.offsetWidth,H=mw.offsetHeight;s=Math.max(1,Math.min(MAX,s));x=Math.min(0,Math.max(clip.clientWidth-W*s,x));y=Math.min(0,Math.max(clip.clientHeight-H*s,y));if(s==1){x=0;y=0}}
-function apply(){clamp();mw.style.transform=s==1?'':`translate(${x}px,${y}px) scale(${s})`;$('zl').textContent=Math.round(s*100)+'%';clip.style.touchAction=s>1?'none':'';clip.style.cursor=s>1?'grab':''}
+const im=$('im'),nat=()=>(im&&im.naturalWidth)||mw.offsetWidth||1,pct=()=>mw.offsetWidth*s/nat()*100,smin=()=>Math.min(1,0.2*nat()/Math.max(1,mw.offsetWidth));
+function clamp(){const W=mw.offsetWidth,H=mw.offsetHeight,cw=clip.clientWidth,ch=clip.clientHeight;s=Math.max(smin(),Math.min(MAX,s));
+ x=W*s<=cw?(cw-W*s)/2:Math.min(0,Math.max(cw-W*s,x));y=H*s<=ch?0:Math.min(0,Math.max(ch-H*s,y))}
+function apply(){clamp();mw.style.transform=(s==1&&x==0&&y==0)?'':`translate(${x}px,${y}px) scale(${s})`;const p=Math.round(pct());$('zl').textContent=p+'%'+(Math.abs(pct()-100)<1.5?' · original size':'');$('zl').style.background=Math.abs(pct()-100)<1.5?'#dff5df':'';clip.style.touchAction=(s>1||x>0)?'none':'';clip.style.cursor=s>1?'grab':''}
 function sizeClip(){clip.style.height=mw.offsetHeight+'px';apply()}
 if(window.ResizeObserver)new ResizeObserver(sizeClip).observe(mw);else setInterval(sizeClip,500);
-function zoomAt(cx,cy,f){const ns=Math.max(1,Math.min(MAX,s*f));f=ns/s;x=cx-(cx-x)*f;y=cy-(cy-y)*f;s=ns;apply()}
+function zoomAt(cx,cy,f){const ns=Math.max(smin(),Math.min(MAX,s*f));f=ns/s;x=cx-(cx-x)*f;y=cy-(cy-y)*f;s=ns;apply()}
 const mid=()=>[clip.clientWidth/2,clip.clientHeight/2];
-function zin(){const[a,b]=mid();zoomAt(a,b,1.35)}function zout(){const[a,b]=mid();zoomAt(a,b,1/1.35)}function zfit(){s=1;x=0;y=0;apply()}
-window.mapZoom={in:zin,out:zout,fit:zfit};
-zb.onclick=e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();({in:zin,out:zout,fit:zfit})[b.dataset.z]()};
+function zin(){const[a,b]=mid();zoomAt(a,b,1.35)}function zout(){const[a,b]=mid();zoomAt(a,b,1/1.35)}function zfit(){s=1;x=0;y=0;apply()}function zone(){const[a,b]=mid();zoomAt(a,b,(nat()/mw.offsetWidth)/s)}
+window.mapZoom={in:zin,out:zout,fit:zfit,one:zone};
+zb.onclick=e=>{const b=e.target.closest('button');if(!b)return;e.stopPropagation();({in:zin,out:zout,fit:zfit,one:zone})[b.dataset.z]()};
 zb.onmousedown=e=>e.stopPropagation();
 clip.addEventListener('wheel',e=>{if(!(e.ctrlKey||e.metaKey))return;e.preventDefault();const r=clip.getBoundingClientRect();zoomAt(e.clientX-r.left,e.clientY-r.top,e.deltaY<0?1.2:1/1.2)},{passive:false});
 let drag=null,moved=false;
@@ -600,12 +602,12 @@ addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.px,dy
 addEventListener('pointerup',()=>{if(drag){drag=null;clip.style.cursor=s>1?'grab':''}});
 clip.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault();moved=false}},true);
 document.addEventListener('keydown',e=>{const t=e.target&&e.target.tagName;if(t=='INPUT'||t=='TEXTAREA'||t=='SELECT'||e.ctrlKey||e.metaKey||e.altKey)return;
- if(e.key=='+'||e.key=='='){e.preventDefault();zin()}else if(e.key=='-'||e.key=='_'){e.preventDefault();zout()}else if(e.key=='0'){zfit()}
+ if(e.key=='+'||e.key=='='){e.preventDefault();zin()}else if(e.key=='-'||e.key=='_'){e.preventDefault();zout()}else if(e.key=='0'){zfit()}else if(e.key=='1'){zone()}
  else if(e.shiftKey&&s>1&&/^Arrow/.test(e.key)){e.preventDefault();const k=60;if(e.key=='ArrowLeft')x+=k;if(e.key=='ArrowRight')x-=k;if(e.key=='ArrowUp')y+=k;if(e.key=='ArrowDown')y-=k;apply()}});
 /* reset zoom when another leg or course is opened */
 {const _p=pickLeg;pickLeg=function(){zfit();return _p.apply(this,arguments)}}
 {const _c=setCourse;setCourse=function(){zfit();return _c.apply(this,arguments)}}
-sizeClip();
+if(im)im.addEventListener('load',apply);sizeClip();
 })();
 
 courseBar();buildLegs();render();
