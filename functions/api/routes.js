@@ -3,7 +3,7 @@
 // GET  ?course=V35&runner=..&leg=3      -> the drawn route (segments) of one runner on one leg
 // POST {course,runner,group,consent,marks:{leg:variant},custom:{leg:{segs}}} -> replace that runner's routes for the course
 const COURSES = new Set(['V35','SV21','S55','S35','OPEN','S12','S14','S16','V12','V14','V16']);
-const VARS = new Set(['A','B','C','★']);
+const VARS = new Set(['A','B','C','★','?']);
 const J = (o, st = 200, h = {}) => new Response(JSON.stringify(o), { status: st, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...h } });
 const num = (x, a, b) => typeof x === 'number' && isFinite(x) && x >= a && x <= b;
 const r1 = x => Math.round(x * 10) / 10;
@@ -54,11 +54,12 @@ export async function onRequestPost({ request, env }) {
   const marks = b.marks && typeof b.marks === 'object' ? b.marks : {};
   const custom = b.custom && typeof b.custom === 'object' ? b.custom : {};
   const legs = Object.keys(marks);
-  if (!legs.length || legs.length > 40) return J({ error: 'no routes' }, 400);
+  const clear = Array.isArray(b.clear) ? b.clear.map(x => parseInt(x, 10)).filter(x => x >= 0 && x < 40).slice(0, 40) : [];
+  if ((!legs.length && !clear.length) || legs.length > 40) return J({ error: 'no routes' }, 400);
   const now = Date.now();
   const last = await env.DB.prepare('SELECT MAX(ts) AS t FROM routes WHERE course=? AND runner=?').bind(b.course, runner).first();
-  if (last && last.t && now - last.t < 3000) return J({ error: 'too fast, try again in a few seconds' }, 429);
-  const stmts = [env.DB.prepare('DELETE FROM routes WHERE course=? AND runner=?').bind(b.course, runner)];
+  if (last && last.t && now - last.t < 1500) return J({ error: 'too fast, try again in a moment' }, 429);
+  const stmts = clear.map(i => env.DB.prepare('DELETE FROM routes WHERE course=? AND runner=? AND leg=?').bind(b.course, runner, i));
   for (const k of legs) {
     const i = parseInt(k, 10), v = marks[k];
     if (!(i >= 0 && i < 40) || !VARS.has(v)) return J({ error: 'bad leg or variant' }, 400);
@@ -68,9 +69,9 @@ export async function onRequestPost({ request, env }) {
       if (!segs) return J({ error: 'bad drawn route on leg ' + (i + 1) }, 400);
       cj = JSON.stringify(segs);
     }
-    stmts.push(env.DB.prepare('INSERT INTO routes (course,runner,grp,leg,variant,custom,ts) VALUES (?,?,?,?,?,?,?)').bind(b.course, runner, grp, i, v, cj, now));
+    stmts.push(env.DB.prepare('INSERT OR REPLACE INTO routes (course,runner,grp,leg,variant,custom,ts) VALUES (?,?,?,?,?,?,?)').bind(b.course, runner, grp, i, v, cj, now));
   }
-  stmts.push(env.DB.prepare('INSERT INTO routes_log (course,runner,ts,payload) VALUES (?,?,?,?)').bind(b.course, runner, now, text.slice(0, 200000)));
+  stmts.push(env.DB.prepare('INSERT INTO routes_log (course,runner,ts,payload) VALUES (?,?,?,?)').bind(b.course, runner, now, text.slice(0, 20000)));
   await env.DB.batch(stmts);
   return J({ ok: true, saved: legs.length });
 }

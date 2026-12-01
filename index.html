@@ -349,30 +349,35 @@ function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;',
 let COMM={course:null,rows:null,err:null,loading:false};
 async function commLoad(force){if(!COMM_OK){COMM.err='Saving and sharing routes works on the public website only.';return}
  if(!force&&COMM.course==CR&&COMM.rows)return;COMM.loading=true;COMM.err=null;try{const r=await fetch('/api/routes?course='+encodeURIComponent(CR),{cache:'no-store'});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);COMM.rows=j.rows||[];COMM.course=CR}catch(e){COMM.rows=null;COMM.err='Could not load shared routes ('+e.message+').'}COMM.loading=false}
-async function commSave(){const msg=$('cmsg');const set=t=>{if(msg)msg.textContent=t};
- if(CR=='PLAN'){set('Not available in planner view — open a course first.');return}
- if(!(me>=0)){set('Pick your name first (search box above).');return}
- if(!$('ccon').checked){set('Please tick the box to confirm.');return}
- const mk=MY[CR]||{},cu=CUS[CR]||{},marks={},custom={};
- D.legs.forEach((l,i)=>{const m=marked(i);if(!m)return;marks[i]=m;if(m=='★'){const x=cu[i];if(x&&x.segs)custom[i]={segs:x.segs}}});
- if(!Object.keys(marks).length){set('Nothing to save yet: mark “I ran A/B/C” (or draw ★) on your legs first.');return}
- const r=D.R[me];set('Saving…');
- try{const res=await fetch('/api/routes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({course:CR,runner:r[1],group:D.GR[r[0]],consent:true,marks,custom})});const j=await res.json().catch(()=>({}));
+let COMMT=null;const consent=()=>{try{return localStorage.getItem('comm_ok')=='1'}catch(e){return false}};
+const lastSent=()=>{try{return JSON.parse(localStorage.getItem('comm_last')||'{}')}catch(e){return{}}};
+function commAuto(){if(!COMM_OK||CR=='PLAN'||!(me>=0)||!consent())return;clearTimeout(COMMT);COMMT=setTimeout(()=>commSave(),1800)}
+{const _sm=saveMy;saveMy=function(){_sm.apply(this,arguments);commAuto()}}
+async function commSave(retry){const msg=$('cmsg');const set=t=>{const m=$('cmsg');if(m)m.textContent=t};
+ if(CR=='PLAN'||!(me>=0)||!consent())return;
+ const cu=CUS[CR]||{},marks={},custom={};
+ D.legs.forEach((l,i)=>{const raw=(MY[CR]||{})[i];if(raw=='?'){marks[i]='?';return}const m=marked(i);if(!m)return;marks[i]=m;if(m=='★'){const x=cu[i];if(x&&x.segs)custom[i]={segs:x.segs}}});
+ const r=D.R[me],key=CR+'|'+r[1],ls=lastSent(),prev=ls[key]||[],clear=prev.filter(k=>!(k in marks));
+ if(!Object.keys(marks).length&&!clear.length){set('Mark your routes on the legs — they are saved here automatically.');return}
+ set('Saving…');
+ try{const res=await fetch('/api/routes',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({course:CR,runner:r[1],group:D.GR[r[0]],consent:true,marks,custom,clear})});const j=await res.json().catch(()=>({}));
+  if(res.status==429&&!retry){setTimeout(()=>commSave(true),2000);return}
   if(!res.ok){set('Could not save: '+(j.error||res.status));return}
-  set('✓ Saved '+j.saved+' leg(s) under '+r[1]+'. Everyone can now see them below.');try{window.__track&&window.__track('Save routes',{course:CR})}catch(e){}await commLoad(true);commTable()}catch(e){set('Could not save ('+e.message+').')}}
+  ls[key]=Object.keys(marks);try{localStorage.setItem('comm_last',JSON.stringify(ls))}catch(e){}
+  set('✓ Saved automatically under '+r[1].split(' (')[0]+' · '+Object.keys(marks).length+' leg(s)');try{window.__track&&window.__track('Save routes',{course:CR})}catch(e){}await commLoad(true);commTable()}catch(e){set('Could not save ('+e.message+').')}}
 function commTable(){const box=$('ctab');if(!box)return;
  if(COMM.loading){box.innerHTML='<div class="note">Loading…</div>';return}
  if(COMM.err){box.innerHTML='<div class="note">'+esc(COMM.err)+'</div>';return}
  const rows=COMM.rows||[];if(!rows.length){box.innerHTML='<div class="note">Nobody has saved routes for this course yet. Be the first!</div>';return}
  const by={};rows.forEach(x=>{(by[x.leg]=by[x.leg]||[]).push(x)});const people={};rows.forEach(x=>{(people[x.runner]=people[x.runner]||{g:x.grp,legs:{}}).legs[x.leg]=x.variant});
  const nm=a=>{const s=a.slice(0,6).map(x=>esc(x.runner.split(' (')[0])).join(', ');return s+(a.length>6?' +'+(a.length-6):'')};
- let h=`<div class="note"><b>${Object.keys(people).length}</b> runner(s) have saved routes for this course. Click a leg to open it; ▶ shows a drawn route on the map.</div><div style="max-height:520px;overflow:auto"><table><tr><th>Leg</th><th>A</th><th>B</th><th>C</th><th>★ drawn</th></tr>`;
+ let h=`<div class="note"><b>${Object.keys(people).length}</b> runner(s) have saved routes for this course. Click a leg to open it; ▶ shows a drawn route on the map.</div><div style="max-height:520px;overflow:auto"><table><tr><th>Leg</th><th>A</th><th>B</th><th>C</th><th>★ drawn</th><th>🤷 no idea</th></tr>`;
  D.legs.forEach((l,i)=>{const a=by[i]||[];if(!a.length)return;const g=v=>a.filter(x=>x.variant==v);
   const cell=v=>{const z=g(v);return z.length?`<b>${z.length}</b> <small>${nm(z)}</small>`:'<span style="color:#aaa">–</span>'};
   const dr=g('★').map(x=>`<button class="mb" data-view="${esc(x.runner)}" data-leg="${i}" title="show ${esc(x.runner)}'s drawn route">▶ ${esc(x.runner.split(' (')[0])}</button>`).join(' ')||'<span style="color:#aaa">–</span>';
-  h+=`<tr class="sl" data-i="${i}"><td>${esc(l.title.replace(' (prize stage)',''))}</td><td>${cell('A')}</td><td>${cell('B')}</td><td>${cell('C')}</td><td>${dr}</td></tr>`});
+  h+=`<tr class="sl" data-i="${i}"><td>${esc(l.title.replace(' (prize stage)',''))}</td><td>${cell('A')}</td><td>${cell('B')}</td><td>${cell('C')}</td><td>${dr}</td><td>${cell('?')}</td></tr>`});
  h+='</table></div>';
- h+='<details style="margin-top:8px"><summary class="note" style="cursor:pointer">Who saved what (per runner)</summary><div class="note">'+Object.keys(people).sort().map(n=>`<div><b>${esc(n)}</b>: ${D.legs.map((l,i)=>people[n].legs[i]||'·').join(' ')}</div>`).join('')+'<div style="color:#888">legs in order; “·” = not saved (route A)</div></div></details>';
+ h+='<details open style="margin-top:8px"><summary class="note" style="cursor:pointer"><b>All runners who saved routes ('+Object.keys(people).length+')</b> — legs in order</summary><div class="note">'+Object.keys(people).sort().map(n=>`<div><b>${esc(n)}</b> (${Object.keys(people[n].legs).length} legs): ${D.legs.map((l,i)=>(people[n].legs[i]=='?'?'🤷':people[n].legs[i])||'·').join(' ')}</div>`).join('')+'<div style="color:#888">“·” = not marked (counted as A), 🤷 = no idea</div></div></details>';
  box.innerHTML=h;
  box.querySelectorAll('tr.sl').forEach(r=>r.onclick=e=>{if(e.target.closest('button'))return;pickLeg(+r.dataset.i);window.scrollTo({top:0,behavior:'smooth'})});
  box.querySelectorAll('button[data-view]').forEach(b=>b.onclick=()=>commView(b.dataset.view,+b.dataset.leg))}
@@ -380,14 +385,15 @@ async function commView(runner,i){try{const r=await fetch('/api/routes?course='+
   const segs=(j.segs||[]).map(s=>s.t=='walk'?{t:'walk',f:+s.f,pts:s.pts.map(p=>[+p[0],+p[1]]),m:+s.m||0,txt:`Floor ${FLN[s.f]}: walk ${Math.round(+s.m||0)} m (drawn by ${runner.split(' (')[0]})`}:{t:'stair',f:+s.f,f2:+s.f2,wing:String(s.wing).slice(0,1),up:!!s.up,fl:1,m:0,p1:s.p1.map(Number),p2:s.p2.map(Number),txt:`${String(s.wing).slice(0,1)} stairs ${s.up?'UP':'DOWN'}: floor ${FLN[s.f]} → floor ${FLN[s.f2]}`});
   const l=D.legs[i];l.vars=l.vars.filter(v=>v.n!='☆');l.vars.push({n:'☆',custom:true,who:runner,m:Math.round(segs.reduce((a,s)=>a+(s.m||0),0)),fl:segs.filter(s=>s.t=='stair').length,segs});applyTimes();pickLeg(i);vi=l.vars.length-1;si=0;render();window.scrollTo({top:0,behavior:'smooth'})}catch(e){const m=$('cmsg');if(m)m.textContent='Could not load that route ('+e.message+').'}}
 function tabComm(){
- let h=`<div class="note"><b>Save my routes · see everyone's.</b> Mark “I ran A/B/C” or draw your own ★ on your legs, then save them under your name. Saved routes are <b>public</b>: everyone can see which route each runner chose.</div>`;
+ let h=`<div class="note"><b>Everyone's routes.</b> Choose your name and agree below — after that every route you mark (“I ran A/B/C”, 🤷 No idea or your own ★) is <b>saved automatically</b>. Saved routes are <b>public</b>, so everyone can see what each runner chose.</div>`;
  if(CR=='PLAN'){$('tabbody').innerHTML=h+'<div class="note">Open a course first (planner view cannot be saved).</div>';return}
- h+=`<div style="margin:8px 0;padding:8px;border:1px solid #e0e0e4;border-radius:8px"><div><b>1 · Who are you?</b> ${picker('who3','search your name…')} ${me>=0&&!CSP?`<span class="gc on" id="t3clr">${esc(rlab(me))} ✕</span>`:''}</div>
- <div style="margin-top:6px"><label><input type="checkbox" id="ccon"> <b>2 · I confirm this is me.</b> I agree that my name, group and route choices (and routes I drew) are saved and shown publicly on this website.</label></div>
- <div style="margin-top:6px"><button class="mb on" id="csave">💾 Save my routes for this course</button> <span id="cmsg" class="note"></span></div></div>
+ h+=`<div style="margin:8px 0;padding:8px;border:1px solid #e0e0e4;border-radius:8px"><div><b>Who are you?</b> ${picker('who3','search your name…')} ${me>=0&&!CSP?`<span class="gc on" id="t3clr">${esc(rlab(me))} ✕</span>`:''}</div>
+ <div style="margin-top:6px"><label><input type="checkbox" id="ccon" ${consent()?'checked':''}> <b>I agree</b> that my name, group and route choices (and routes I drew) are saved automatically and shown publicly on this website.</label></div>
+ <div style="margin-top:6px"><span id="cmsg" class="note">${me<0?'Pick your name to start.':(consent()?'Ready — mark your routes on the legs; they are saved automatically.':'Tick “I agree” to start saving.')}</span></div></div>
  <div style="display:flex;gap:8px;align-items:center"><b>Everyone's routes · ${esc(CR)}</b><button class="mb" id="cref">↻ refresh</button></div><div id="ctab"><div class="note">Loading…</div></div>`;
- $('tabbody').innerHTML=h;bindPick('who3',i=>pickMe(i));const c=$('t3clr');if(c)c.onclick=()=>{me=-1;saveMy();buildSum();try{grpBox()}catch(e){}tabs()};
- $('csave').onclick=commSave;$('cref').onclick=async()=>{await commLoad(true);commTable()};
+ $('tabbody').innerHTML=h;bindPick('who3',i=>{pickMe(i)});const c=$('t3clr');if(c)c.onclick=()=>{me=-1;saveMy();buildSum();try{grpBox()}catch(e){}tabs()};
+ $('ccon').onchange=()=>{try{localStorage.setItem('comm_ok',$('ccon').checked?'1':'0')}catch(e){}if($('ccon').checked)commSave();else{const m=$('cmsg');if(m)m.textContent='Saving is off.'}};
+ $('cref').onclick=async()=>{await commLoad(true);commTable()};
  commLoad(false).then(commTable)}
 /* ===================== HELP & LEGEND ===================== */
 (function(){
@@ -426,6 +432,7 @@ const H=`<div id="helpm"><div class="hb"><button class="x" id="hx" title="close"
 <li><b>🤷 No idea</b> = you do not know which way you ran. The leg then counts as route A in the clock, is not saved on the Everyone tab, and its leg button at the top shows 🤷 instead of a letter.</li>
 <li><b>Symbols on the leg buttons at the top:</b> the coloured letter <b>A / B / C</b> or <b>★</b> (teal = your own drawn route) or <b>🤷</b> is <i>your</i> choice for that leg. <b>⚠</b> is the navigation-trap warning (see Hot-spots) and is shown whether or not you marked the leg, so a button can have both, for example 🤷 ⚠.</li>
 <li><b>✎ draw my own route</b> (not available in planner view): click along the corridors where you ran; the teal line follows your clicks. Grey numbered/lettered circles show the stair positions on this floor. At a staircase choose the wing in the drop-down (A, B, C, E, F, G) and press <b>▲ stairs up</b> or <b>▼ stairs down</b> — the page moves you to the right stair on the next floor. <b>↶ undo point</b> removes the last click, <b>✔ finish at control</b> ends the route (you must be on the control's floor), <b>✕ cancel</b> throws it away. It becomes route <b>★</b> with its own metres, flights and time. It is your own record — it is <i>not</i> checked against the stair rules. <b>delete my drawn ★</b> removes it. The labyrinth works the same way: on floor 3 press <b>🌀 enter maze</b> to continue on the zoomed maze map, and <b>🌀 leave maze (B-stairs door)</b> to come out again. Starting a new leg cancels an unfinished drawing.</li>
+<li><b>Everyone tab:</b> choose your name, tick <b>I agree</b> once, and from then on every route you mark (A/B/C, ★, 🤷) is <b>saved automatically</b> and shown publicly: the table shows how many runners chose each route on each leg, and the list below it shows every runner who has saved routes. ▶ next to a name shows the route that runner drew. Clearing a mark removes it from the public list too. Names are not verified, so please only save under your own name.</li>
 <li><b>▶▶ Play my whole course</b> plays every leg from Start to Finish using the routes you marked (A where you did not). The line under the map shows the <b>course clock</b> (model time) and your <b>real</b> time at the start of each leg.</li>
 <li><b>⚡ Race this leg</b>: up to four dots run the same route, each in its own total time and labelled with its initial — Model (black), you / the selected runner (orange), Best (green), Median (blue). Press ⏸/▶ or drag the slider to scrub; <b>✕ close race</b> returns to the steps. The dots follow the route you are viewing, so the race is exact only when that is the route they really ran.</li>
 <li><b>speed ×1 / ×2 / ×4</b> changes how fast Play all and the race run.</li>
@@ -466,7 +473,7 @@ tip('bn','Next step of this route (or →)');tip('bp','Previous step (or ←)');
    containing   window.REPORT_TO = "name@example.com";   (loaded at runtime, optional) */
 let TO='';const BUILD='2026-12-01',SITE='jr-telpu-o.pages.dev';
 const HTTP=/^https?:$/.test(location.protocol);
-function loadCfg(cb){if(!HTTP){cb();return}const s=document.createElement('script');s.src='config.js?'+BUILD;s.onload=()=>{TO=String(window.REPORT_TO||'').trim();cb()};s.onerror=()=>cb();document.head.appendChild(s);window.plausible.init()}
+function loadCfg(cb){if(!HTTP){cb();return}const s=document.createElement('script');s.src='config.js?'+BUILD;s.onload=()=>{TO=String(window.REPORT_TO||'').trim();cb()};s.onerror=()=>cb();document.head.appendChild(s)}
 /* --- Plausible: only on the public site (never in the claude.ai copy, never locally) --- */
 window.plausible=window.plausible||function(){(window.plausible.q=window.plausible.q||[]).push(arguments)};
 const ON=location.hostname===SITE;
