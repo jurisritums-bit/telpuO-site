@@ -414,7 +414,8 @@ function tabComm(){
   if(!names.length){$('cbb').innerHTML='<div class="note">Nobody has saved routes for this course yet. Open the <b>Everyone</b> tab, choose your name and agree — your marks are then saved automatically.</div>';return}
   if(!SEL||!people[SEL])SEL=names[0];
   const P=people[SEL],ri=riOf(SEL,P.g),g=ri>=0?D.R[ri][0]:null;
-  let h='<div class="note">Choose a runner who saved his routes, then read his choices and how he did against the others in his group.</div><div style="margin:6px 0"><b>Runner</b> <small style="color:#666">(only runners who saved routes · search or open the list)</small><br>'+picker('cbpk','search a runner…')+' <span class="gc on" style="cursor:default">'+esc(SEL)+' ('+esc(P.g||'')+')</span></div>';
+  let h=(!consent()||me<0)?'<div style="background:#fff3cd;border:1px solid #e0b84c;border-radius:8px;padding:6px 10px;margin-bottom:6px">⚠ <b>Your own marks may be missing here.</b> They are sent only after you pick your name and tick “I agree”. <button class="mb" id="cbgo">Go to the Everyone tab</button></div>':'';
+  h+='<div class="note">Choose a runner who saved his routes, then read his choices and how he did against the others in his group.</div><div style="margin:6px 0"><b>Runner</b> <small style="color:#666">(only runners who saved routes · search or open the list)</small><br>'+picker('cbpk','search a runner…')+' <span class="gc on" style="cursor:default">'+esc(SEL)+' ('+esc(P.g||'')+')</span></div>';
   const mates=g==null?[]:names.filter(n=>people[n].g==P.g);
   let tot=0,lb=0,lm=0,nl=0;const body=[];
   D.legs.forEach((l,i)=>{const v=P.legs[i];const vv=v&&l.vars.find(x=>x.n==v);
@@ -429,6 +430,7 @@ function tabComm(){
   h+=`<div class="gv" style="display:flex;gap:18px;flex-wrap:wrap;background:#f1f8f1;border-radius:8px;padding:6px 10px;margin:6px 0"><span><b>${esc(SEL)}</b> · ${esc(P.g||'')}</span>${r&&r[4]?`<span>finish <b>${hms(r[4])}</b>${r[3]?' · place <b>#'+r[3]+'</b> in group':''}</span>`:''}<span>legs saved <b>${Object.keys(P.legs).length}</b></span><span>group-mates who saved: <b>${mates.length-1}</b>${mates.length>1?'':' (none yet)'}</span>${nl?`<span>lost vs group best on every leg <b>${hms(lb)}</b> · vs median <b>${hms(lm)}</b></span>`:''}</div>`;
   h+='<div style="max-height:60vh;overflow:auto"><table><tr><th>#</th><th>Leg</th><th>Choice</th><th>Route (model)</th><th class=n>Split</th><th class=n>Best</th><th class=n>Median</th><th class=n>Rank</th><th class=n>Lost</th><th>Group-mates chose</th></tr>'+body.join('')+'</table></div><div class="note">Best / median / rank / lost compare with the runners of the same group on that leg. “Group-mates chose” shows what the other saved runners of that group picked (A×2 = two runners). Press a row to open the leg on the map.</div>';
   $('cbb').innerHTML=h;
+  {const g0=$('cbgo');if(g0)g0.onclick=()=>{$('cbm').style.display='none';TAB=6;tabs();const t=$('tabbody');if(t)t.scrollIntoView({behavior:'smooth',block:'start'})}}
   {const el=$('cbpk'),L=$('cbpkL');const show=q=>{q=q.trim().toLowerCase();let hh='';const gs={};names.filter(n=>!q||(n+' '+(people[n].g||'')).toLowerCase().includes(q)).forEach(n=>{(gs[people[n].g||'']=gs[people[n].g||'']||[]).push(n)});
     Object.keys(gs).sort().forEach(g=>{hh+=`<div class="ph">${esc(g)}</div>`+gs[g].map(n=>{const k=riOf(n,g),r=k>=0?D.R[k]:null;return `<div class="pi" data-n="${esc(n)}">${esc(n)} <small>${esc(g)} · ${Object.keys(people[n].legs).length} legs saved${r&&r[4]?' · '+(r[3]?'#'+r[3]+' ':'')+hms(r[4]):''}</small></div>`}).join('')});
     L.innerHTML=hh||'<div class="pi">no match</div>';L.style.display='block';const bb=el.getBoundingClientRect(),below=innerHeight-bb.bottom-10,above=bb.top-10,up=below<200&&above>below,mh=Math.max(120,Math.min(340,up?above:below));
@@ -437,7 +439,7 @@ function tabComm(){
    L.onmousedown=e=>{e.preventDefault();const d=e.target.closest('.pi[data-n]');if(d){L.style.display='none';SEL=d.dataset.n;cbShow()}}}
   $('cbb').querySelectorAll('tr.go').forEach(r=>r.onclick=()=>{const i=+r.dataset.i,v=r.dataset.v;$('cbm').style.display='none';
    if(v=='★'){commView(SEL,i);return}pickLeg(i);if(v&&v!='?'){const k=D.legs[i].vars.findIndex(x=>x.n==v);if(k>=0){vi=k;si=0;render()}}window.scrollTo({top:0,behavior:'smooth'})})}
- const open=async()=>{$('cbm').style.display='block';$('cbb').innerHTML='<div class="note">Loading…</div>';$('cbh').textContent='🗺️ Who has saved their routes';await commLoad(true);if(COMM.err){$('cbb').innerHTML='<div class="note">'+esc(COMM.err)+'</div>';return}cbShow();try{window.__track&&window.__track('Everyone button')}catch(e){}};
+ const open=async()=>{$('cbm').style.display='block';if(consent()&&me>=0)try{await commSave()}catch(e){}$('cbb').innerHTML='<div class="note">Loading…</div>';$('cbh').textContent='🗺️ Who has saved their routes';await commLoad(true);if(COMM.err){$('cbb').innerHTML='<div class="note">'+esc(COMM.err)+'</div>';return}cbShow();try{window.__track&&window.__track('Everyone button')}catch(e){}};
  $('cbx').onclick=()=>{$('cbm').style.display='none'};$('cbm').onclick=e=>{if(e.target.id=='cbm')$('cbm').style.display='none'};
  document.addEventListener('keydown',e=>{if(e.key=='Escape')$('cbm').style.display='none'});
  const b=$('cb');if(b)b.onclick=open}
