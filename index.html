@@ -462,7 +462,7 @@ function loadCfg(cb){if(!HTTP){cb();return}const s=document.createElement('scrip
 /* --- Plausible: only on the public site (never in the claude.ai copy, never locally) --- */
 window.plausible=window.plausible||function(){(window.plausible.q=window.plausible.q||[]).push(arguments)};
 const ON=location.hostname===SITE;
-if(ON){const s=document.createElement('script');s.async=true;s.src='https://plausible.io/js/pa-ntqbfU8p-OXoSsvgW0Enx.js';window.plausible.init=window.plausible.init||function(i){window.plausible.o=i||{}};document.head.appendChild(s)}
+if(ON){const s=document.createElement('script');s.async=true;s.src='https://plausible.io/js/pa-ntqbfU8p-OXoSsvgW0Enx.js';window.plausible.init=window.plausible.init||function(i){window.plausible.o=i||{}};document.head.appendChild(s);window.plausible.init()}
 const track=(n,p)=>{try{window.plausible(n,p?{props:p}:undefined)}catch(e){}};
 window.__track=track;
 /* hook the existing actions (no names, no splits are ever sent) */
