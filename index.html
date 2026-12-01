@@ -359,6 +359,7 @@ let COMMT=null;const consent=()=>{try{return localStorage.getItem('comm_ok')=='1
 const lastSent=()=>{try{return JSON.parse(localStorage.getItem('comm_last')||'{}')}catch(e){return{}}};
 function commAuto(){if(!COMM_OK||CR=='PLAN'||!(me>=0)||!consent())return;clearTimeout(COMMT);COMMT=setTimeout(()=>commSave(),1800)}
 {const _sm=saveMy;saveMy=function(){_sm.apply(this,arguments);commAuto()}}
+{const _pm=pickMe;pickMe=function(){const r=_pm.apply(this,arguments);commAuto();return r}}
 async function commSave(retry){const msg=$('cmsg');const set=t=>{const m=$('cmsg');if(m)m.textContent=t};
  if(CR=='PLAN'||!(me>=0)||!consent())return;
  const cu=CUS[CR]||{},marks={},custom={};
@@ -400,7 +401,7 @@ function tabComm(){
  $('tabbody').innerHTML=h;bindPick('who3',i=>{pickMe(i)});const c=$('t3clr');if(c)c.onclick=()=>{me=-1;saveMy();buildSum();try{grpBox()}catch(e){}tabs()};
  $('ccon').onchange=()=>{try{localStorage.setItem('comm_ok',$('ccon').checked?'1':'0')}catch(e){}if($('ccon').checked)commSave();else{const m=$('cmsg');if(m)m.textContent='Saving is off.'}};
  $('cref').onclick=async()=>{await commLoad(true);commTable()};
- commLoad(false).then(commTable)}
+ commAuto();commLoad(false).then(commTable)}
 
 {const _sc=setCourse;setCourse=function(){_sc.apply(this,arguments);SAVEDN=new Set();commLoad(true)}}
 {const css=document.createElement('style');css.textContent=`#cbm{display:none;position:fixed;inset:0;z-index:100002;background:#0008;overflow:auto}#cbm .bx{max-width:860px;margin:30px auto;background:#fff;border-radius:12px;padding:14px 18px 18px;box-shadow:0 8px 30px #0006;position:relative;font-size:14px}#cbm h2{margin:0 0 6px;font-size:19px}#cbm .x{position:absolute;right:12px;top:8px;font-size:22px;border:0;background:none;cursor:pointer}#cbm .nm{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#cbm .nm button{border:1px solid #2e7d32;background:#fff;color:#1b5e20;border-radius:14px;padding:3px 11px;cursor:pointer;font-size:13px}#cbm .nm button.on{background:#2e7d32;color:#fff}#cbm table{border-collapse:collapse;width:100%}#cbm td,#cbm th{padding:3px 8px;border-bottom:1px solid #eee;text-align:left}#cbm tr.go{cursor:pointer}#cbm tr.go:hover{background:#eef7ee}`;document.head.appendChild(css);
