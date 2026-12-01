@@ -185,7 +185,7 @@ function saveMy(){try{localStorage.setItem('myroute',JSON.stringify(MY));localSt
 const SPOS={},SCL={};
 (function(){const pp={},sc={};Object.keys(DS).forEach(k=>DS[k].legs.forEach(l=>l.vars.forEach(v=>v.segs.forEach(s=>{
  if(s.t=='stair'){[[s.wing+'|'+s.f,s.p1],[s.wing+'|'+s.f2,s.p2]].forEach(([key,p])=>{const r=Math.round(p[0]/8)+','+Math.round(p[1]/8);(pp[key]=pp[key]||{})[r]=p})}
- else if(s.f!=6&&s.m>3&&s.pts&&s.pts.length>1){const L=lens(s.pts);const px=L[L.length-1];if(px>0)(sc[s.f]=sc[s.f]||[]).push(s.m/px)}}))));
+ else if(s.m>3&&s.pts&&s.pts.length>1){const L=lens(s.pts);const px=L[L.length-1];if(px>0)(sc[s.f]=sc[s.f]||[]).push(s.m/px)}}))));
  Object.keys(pp).forEach(k=>SPOS[k]=Object.values(pp[k]));Object.keys(sc).forEach(f=>SCL[f]=medn(sc[f]))})();
 function wlen(pts,f){let L=0;for(let i=1;i<pts.length;i++)L+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);return L*(SCL[f]||0.6)}
 function poly(pts,col,w,op){return `<polyline points="${pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${col}" stroke-width="${w}" stroke-opacity="${op}" stroke-linecap="round" stroke-linejoin="round"/>`}
@@ -196,27 +196,33 @@ function chosenVar(i){return D.legs[i].vars[mineIdx(i)]}
 function injectCustom(c){const d=DS[c];if(!d)return;const cc=CUS[c]||{};d.legs.forEach((l,i)=>{l.vars=l.vars.filter(v=>v.n!='★');const x=cc[i];if(x&&x.segs&&x.segs.length){const segs=JSON.parse(JSON.stringify(x.segs));l.vars.push({n:'★',custom:true,m:Math.round(segs.reduce((a,s)=>a+(s.m||0),0)),fl:segs.filter(s=>s.t=='stair').length,segs})}})}
 Object.keys(DS).forEach(injectCustom);applyTimes();
 function nearestStair(w,f,from){const a=SPOS[w+'|'+f];if(!a)return null;let b=a[0],bd=1e18;a.forEach(p=>{const d=Math.hypot(p[0]-from[0],p[1]-from[1]);if(d<bd){bd=d;b=p}});return b}
-function mineBar(){const l=leg(),m=marked(li);const dis=CR=='PLAN'||l.ctrl.some(c=>c.f==6);
+function mineBar(){const l=leg(),m=marked(li);const dis=CR=='PLAN';
+ if(DR&&(DR.li!==li||DR.cr!==CR)){DR=null;$('sv').onclick=null;$('sv').style.cursor=''}
  if(DR){drawUI();return}
  const b=l.vars.map(v=>`<button class="mb ${m==v.n?'on':''}" data-n="${v.n}" style="border-color:${COL[v.n]}">${m==v.n?'✓ ':''}I ran ${v.n}</button>`).join('');
- $('mine').innerHTML=`<b>My route on this leg:</b> ${b}${m?`<button class="mb" data-n="">clear mark</button>`:''}<button class="mb dr" ${dis?'disabled title="not available for maze legs / planner view"':''}>✎ draw my own route</button>${l.vars.some(v=>v.n=='★')?'<button class="mb" data-del="1">delete my drawn ★</button>':''}<span class="note"> ${m?'Marked routes are used by “Play my whole course” and by the model clock.':'Mark the route you really ran — or draw your own if it is not listed.'}</span>`;
+ $('mine').innerHTML=`<b>My route on this leg:</b> ${b}<button class="mb ${(MY[CR]||{})[li]=='?'?'on':''}" data-n="?">${(MY[CR]||{})[li]=='?'?'✓ ':''}🤷 No idea</button>${m||(MY[CR]||{})[li]=='?'?`<button class="mb" data-n="">clear mark</button>`:''}<button class="mb dr" ${dis?'disabled title="not available in the planner view"':''}>✎ draw my own route</button>${l.vars.some(v=>v.n=='★')?'<button class="mb" data-del="1">delete my drawn ★</button>':''}<span class="note"> ${m?'Marked routes are used by “Play my whole course” and by the model clock.':'Mark the route you really ran — or draw your own if it is not listed.'}</span>`;
  $('mine').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled||!b.isConnected||DR)return;if(b.classList.contains('dr')){drawStart();return}
   if(b.dataset.del){delete (CUS[CR]||{})[li];if((MY[CR]||{})[li]=='★')delete MY[CR][li];saveMy();injectCustom(CR);applyTimes();vi=mineIdx(li);buildLegs();render();return}
   MY[CR]=MY[CR]||{};if(b.dataset.n){MY[CR][li]=b.dataset.n;vi=mineIdx(li)}else delete MY[CR][li];saveMy();si=0;stop();buildLegs();render()}}
 /* ---------- draw my own route ---------- */
 function msg(t){$('desc').textContent=t}
-function drawStart(){stop();const c=leg().ctrl;if(CR=='PLAN'||c.some(x=>x.f==6))return;DR={li,f:c[0].f,pts:[c[0].p.slice()],segs:[],w:'A'};
+function drawStart(){stop();const c=leg().ctrl;if(CR=='PLAN')return;DR={li,cr:CR,f:c[0].f,pts:[c[0].p.slice()],segs:[],w:'A'};
  $('sv').onclick=e=>{if(!DR)return;const sv=$('sv'),r=sv.getBoundingClientRect(),vb=sv.viewBox.baseVal;DR.pts.push([Math.round((e.clientX-r.left)*vb.width/r.width*10)/10,Math.round((e.clientY-r.top)*vb.height/r.height*10)/10]);drawShow()};
  drawUI();drawShow();msg('Click along the corridors where you ran. When you reach a staircase choose the wing (A, B, C, E, F, G) and press ▲ up or ▼ down. Finish when you are on the control floor.')}
-function drawUI(){const o=DR;$('mine').innerHTML=`<b>Drawing your route</b> · floor ${FLN[o.f]} · <span id="dst"></span><br><select id="dw">${['A','B','C','E','F','G'].map(w=>`<option ${w==o.w?'selected':''}>${w}</option>`).join('')}</select> <button class="mb" id="dup">▲ stairs up</button><button class="mb" id="ddn">▼ stairs down</button><button class="mb" id="dun">↶ undo point</button><button class="mb" id="dfin">✔ finish at control</button><button class="mb" id="dcan">✕ cancel</button>`;
+function drawUI(){const o=DR;$('mine').innerHTML=`<b>Drawing your route</b> · floor ${FLN[o.f]} · <span id="dst"></span><br><select id="dw">${['A','B','C','E','F','G'].map(w=>`<option ${w==o.w?'selected':''}>${w}</option>`).join('')}</select> <button class="mb" id="dup">▲ stairs up</button><button class="mb" id="ddn">▼ stairs down</button>${o.f==3?'<button class="mb" id="dmi">🌀 enter maze</button>':''}${o.f==6?'<button class="mb" id="dmo">🌀 leave maze (B-stairs door)</button>':''}<button class="mb" id="dun">↶ undo point</button><button class="mb" id="dfin">✔ finish at control</button><button class="mb" id="dcan">✕ cancel</button>`;
  $('dw').onchange=()=>{o.w=$('dw').value};$('dup').onclick=()=>drawFlight(true);$('ddn').onclick=()=>drawFlight(false);
  $('dun').onclick=()=>{if(o.pts.length>1)o.pts.pop();else if(o.segs.length){const st=o.segs.pop();if(st.t=='stair'){o.f=st.f;const pw=o.segs.length&&o.segs[o.segs.length-1].t=='walk'&&o.segs[o.segs.length-1].f==st.f?o.segs.pop():null;o.pts=pw?pw.pts.slice(0,-1).concat([]):[st.p1]}}drawShow();drawUI()};
- $('dfin').onclick=drawFinish;$('dcan').onclick=()=>{DR=null;$('sv').onclick=null;$('sv').style.cursor='';mineBar();show()}}
+ if($('dmi'))$('dmi').onclick=mazeIn;if($('dmo'))$('dmo').onclick=mazeOut;$('dfin').onclick=drawFinish;$('dcan').onclick=()=>{DR=null;$('sv').onclick=null;$('sv').style.cursor='';mineBar();show()}}
 function drawShow(){const o=DR,f=o.f,im=D.imgs[f],svg=$('sv');$('im').src=im.src;svg.setAttribute('viewBox',`0 0 ${im.w} ${im.h}`);svg.style.cursor='crosshair';let h='';
  Object.keys(SPOS).forEach(k=>{const [w,ff]=k.split('|');if(+ff==f)SPOS[k].forEach(p=>h+=`<g opacity=".55"><circle cx="${p[0]}" cy="${p[1]}" r="9" fill="#555"/><text x="${p[0]}" y="${p[1]+4}" font-size="11" fill="#fff" text-anchor="middle">${w}</text></g>`)});
  o.segs.forEach(s=>{if(s.t=='walk'&&s.f==f)h+=poly(s.pts,'#00a3ad',3,.55)});h+=poly(o.pts,'#00a3ad',3.5,1);o.pts.forEach(p=>h+=`<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#00a3ad"/>`);
  leg().ctrl.forEach(c=>{if(c.f==f)h+=`<circle cx="${c.p[0]}" cy="${c.p[1]}" r="17" fill="none" stroke="${c.l=='S'?'#000':'#f90'}" stroke-width="2.4"/>`});svg.innerHTML=h;
  const m=o.segs.reduce((a,s)=>a+(s.m||0),0)+wlen(o.pts,f),fl=o.segs.filter(s=>s.t=='stair').length;const d=$('dst');if(d)d.textContent=`${Math.round(m)} m · ${fl} flights · ${mmss(m*3.6/SPD+fl*FLT)} at your pace`}
+function mazeIO(){let i=null,x=null;for(const c of Object.keys(DS))DS[c].legs.forEach(l=>l.vars.forEach(v=>v.segs.forEach((s,k)=>{const n=v.segs[k+1];if(!n)return;if(s.t=='walk'&&n.t=='walk'&&s.f==3&&n.f==6&&!i)i={a:s.pts[s.pts.length-1],b:n.pts[0]};if(s.t=='walk'&&s.f==6&&n.t=='stair'&&n.f==3&&!x)x=s.pts[s.pts.length-1]})));return{i,x}}
+function mazeIn(){const o=DR,io=mazeIO();if(!io.i){msg('Maze entrance not found in map data.');return}
+ const pts=o.pts.concat([io.i.a]),m=wlen(pts,3);if(m>0.5)o.segs.push({t:'walk',f:3,pts,m:Math.round(m*10)/10,txt:`Floor 3: walk ${Math.round(m)} m to the maze entrance (my drawn route)`});o.f=6;o.pts=[io.i.b.slice()];drawShow();drawUI();msg('You are in the maze. Click along the corridors, then finish at the control.')}
+function mazeOut(){const o=DR,io=mazeIO();if(!io.x){msg('Maze exit not found in map data.');return}
+ const pts=o.pts.concat([io.x]),m=wlen(pts,6);o.segs.push({t:'walk',f:6,pts,m:Math.round(m*10)/10,txt:`Maze (zoomed view): walk ${Math.round(m)} m to the B-stairs door (my drawn route)`});o.f=3;const p=nearestStair('B',3,[0,0]);o.pts=[p?p.slice():[0,0]];drawShow();drawUI();msg('You left the maze on floor 3. Choose stairs (B) up or down, or finish if the control is here.')}
 function drawFlight(up){const o=DR,w=$('dw').value,f=o.f,f2=f+(up?1:-1);o.w=w;if(f2<0||f2>5){msg('There is no floor '+(up?'above':'below')+' here.');return}
  const last=o.pts[o.pts.length-1],p1=nearestStair(w,f,last),p2=p1&&nearestStair(w,f2,p1);if(!p1||!p2){msg(w+' stairs between floor '+FLN[f]+' and '+FLN[f2]+' are not in the map data.');return}
  const pts=o.pts.concat([p1]),m=wlen(pts,f);if(m>0.5)o.segs.push({t:'walk',f,pts,m:Math.round(m*10)/10,txt:`Floor ${FLN[f]}: walk ${Math.round(m)} m (my drawn route)`});
