@@ -350,12 +350,12 @@ let COMM={course:null,rows:null,err:null,loading:false};
 let SAVEDN=new Set();
 const sv=r=>SAVEDN.has(r[1])?' <span class="sv" title="has saved route choices — see the Everyone tab">🗺️</span>':'';
 const svt=r=>SAVEDN.has(r[1])?' 🗺️':'';
-function savedRefresh(){const n=new Set((COMM.rows||[]).map(x=>x.runner)),ch=n.size!=SAVEDN.size||[...n].some(x=>!SAVEDN.has(x));SAVEDN=n;
+function savedRefresh(){const n=new Set((COMM.rows||[]).map(x=>x.runner)),ch=n.size!=SAVEDN.size||[...n].some(x=>!SAVEDN.has(x));SAVEDN=n;if(me>=0&&!DR)commAuto();
  const b=$('cb');if(b)b.textContent='🗺️ Everyone’s routes'+(n.size?' ('+n.size+')':'');
  if(ch&&!DR&&!RC){try{render()}catch(e){}}}
 async function commLoad(force){if(!COMM_OK){COMM.err='Saving and sharing routes works on the public website only.';return}
  if(!force&&COMM.course==CR&&COMM.rows)return;COMM.loading=true;COMM.err=null;try{const r=await fetch('/api/routes?course='+encodeURIComponent(CR),{cache:'no-store'});const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);COMM.rows=j.rows||[];COMM.course=CR;savedRefresh()}catch(e){COMM.rows=null;COMM.err='Could not load shared routes ('+e.message+').'}COMM.loading=false}
-let COMMT=null;const consent=()=>{try{return localStorage.getItem('comm_ok')=='1'}catch(e){return false}};
+let COMMT=null;const consent=()=>{try{if(localStorage.getItem('comm_ok')=='1')return true}catch(e){}return me>=0&&CR!='PLAN'&&SAVEDN.has(D.R[me][1])};
 const lastSent=()=>{try{return JSON.parse(localStorage.getItem('comm_last')||'{}')}catch(e){return{}}};
 function commAuto(){if(!COMM_OK||CR=='PLAN'||!(me>=0)||!consent())return;clearTimeout(COMMT);COMMT=setTimeout(()=>commSave(),1800)}
 {const _sm=saveMy;saveMy=function(){_sm.apply(this,arguments);commAuto()}}
