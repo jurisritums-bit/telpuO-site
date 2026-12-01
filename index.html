@@ -403,7 +403,26 @@ function tabComm(){
  commLoad(false).then(commTable)}
 
 {const _sc=setCourse;setCourse=function(){_sc.apply(this,arguments);SAVEDN=new Set();commLoad(true)}}
-{const b=$('cb');if(b)b.onclick=()=>{TAB=6;tabs();const t=$('tabbody');if(t)t.scrollIntoView({behavior:'smooth',block:'start'});try{window.__track&&window.__track('Everyone button')}catch(e){}}}
+{const css=document.createElement('style');css.textContent=`#cbm{display:none;position:fixed;inset:0;z-index:100002;background:#0008;overflow:auto}#cbm .bx{max-width:860px;margin:30px auto;background:#fff;border-radius:12px;padding:14px 18px 18px;box-shadow:0 8px 30px #0006;position:relative;font-size:14px}#cbm h2{margin:0 0 6px;font-size:19px}#cbm .x{position:absolute;right:12px;top:8px;font-size:22px;border:0;background:none;cursor:pointer}#cbm .nm{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}#cbm .nm button{border:1px solid #2e7d32;background:#fff;color:#1b5e20;border-radius:14px;padding:3px 11px;cursor:pointer;font-size:13px}#cbm .nm button.on{background:#2e7d32;color:#fff}#cbm table{border-collapse:collapse;width:100%}#cbm td,#cbm th{padding:3px 8px;border-bottom:1px solid #eee;text-align:left}#cbm tr.go{cursor:pointer}#cbm tr.go:hover{background:#eef7ee}`;document.head.appendChild(css);
+ document.body.insertAdjacentHTML('beforeend','<div id="cbm"><div class="bx"><button class="x" id="cbx" title="close">✕</button><h2 id="cbh"></h2><div id="cbb"></div></div></div>');
+ let SEL=null;
+ const vcol=v=>v=='?'?'#555':(COL[v]||'#333');
+ function cbShow(){const rows=COMM.rows||[],people={};rows.forEach(x=>{(people[x.runner]=people[x.runner]||{g:x.grp,legs:{}}).legs[x.leg]=x.variant});
+  const names=Object.keys(people).sort((a,b)=>a.localeCompare(b,'lv'));$('cbh').textContent='🗺️ Who has saved their routes · '+CR+' ('+names.length+')';
+  if(!names.length){$('cbb').innerHTML='<div class="note">Nobody has saved routes for this course yet. Open the <b>Everyone</b> tab, choose your name and agree — your marks are then saved automatically.</div>';return}
+  if(!SEL||!people[SEL])SEL=names[0];
+  let h='<div class="note">Press a name to see what that runner chose on every leg. Press a leg row to open it on the map.</div><div class="nm">'+names.map(n=>`<button data-n="${esc(n)}" class="${n==SEL?'on':''}">${esc(n)} · ${Object.keys(people[n].legs).length}</button>`).join('')+'</div>';
+  const P=people[SEL];h+=`<div><b>${esc(SEL)}</b> <small style="color:#777">${esc(P.g||'')}</small></div><table><tr><th>#</th><th>Leg</th><th>Choice</th><th>Route</th></tr>`;
+  D.legs.forEach((l,i)=>{const v=P.legs[i];const vv=v&&l.vars.find(x=>x.n==v);const det=v=='★'?'drawn route ▶':v=='?'?'no idea':vv?`${vv.m} m · ${vv.fl} fl`:'';
+   h+=`<tr class="${v?'go':''}" data-i="${i}" data-v="${v||''}"><td>${i+1}</td><td>${esc(l.title.replace(' (prize stage)',''))}</td><td>${v?`<b style="color:${vcol(v)}">${v=='?'?'🤷 no idea':v}</b>`:'<span style="color:#aaa">· not marked (A)</span>'}</td><td>${det}</td></tr>`});
+  h+='</table>';$('cbb').innerHTML=h;
+  $('cbb').querySelectorAll('.nm button').forEach(b=>b.onclick=()=>{SEL=b.dataset.n;cbShow()});
+  $('cbb').querySelectorAll('tr.go').forEach(r=>r.onclick=()=>{const i=+r.dataset.i,v=r.dataset.v;$('cbm').style.display='none';
+   if(v=='★'){commView(SEL,i);return}pickLeg(i);if(v&&v!='?'){const k=D.legs[i].vars.findIndex(x=>x.n==v);if(k>=0){vi=k;si=0;render()}}window.scrollTo({top:0,behavior:'smooth'})})}
+ const open=async()=>{$('cbm').style.display='block';$('cbb').innerHTML='<div class="note">Loading…</div>';$('cbh').textContent='🗺️ Who has saved their routes';await commLoad(true);if(COMM.err){$('cbb').innerHTML='<div class="note">'+esc(COMM.err)+'</div>';return}cbShow();try{window.__track&&window.__track('Everyone button')}catch(e){}};
+ $('cbx').onclick=()=>{$('cbm').style.display='none'};$('cbm').onclick=e=>{if(e.target.id=='cbm')$('cbm').style.display='none'};
+ document.addEventListener('keydown',e=>{if(e.key=='Escape')$('cbm').style.display='none'});
+ const b=$('cb');if(b)b.onclick=open}
 commLoad(false);
 /* ===================== HELP & LEGEND ===================== */
 (function(){
@@ -442,7 +461,7 @@ const H=`<div id="helpm"><div class="hb"><button class="x" id="hx" title="close"
 <li><b>🤷 No idea</b> = you do not know which way you ran. The leg then counts as route A in the clock, is not saved on the Everyone tab, and its leg button at the top shows 🤷 instead of a letter.</li>
 <li><b>Symbols on the leg buttons at the top:</b> the coloured letter <b>A / B / C</b> or <b>★</b> (teal = your own drawn route) or <b>🤷</b> is <i>your</i> choice for that leg. <b>⚠</b> is the navigation-trap warning (see Hot-spots) and is shown whether or not you marked the leg, so a button can have both, for example 🤷 ⚠.</li>
 <li><b>✎ draw my own route</b> (not available in planner view): click along the corridors where you ran; the teal line follows your clicks. Grey numbered/lettered circles show the stair positions on this floor. At a staircase choose the wing in the drop-down (A, B, C, E, F, G) and press <b>▲ stairs up</b> or <b>▼ stairs down</b> — the page moves you to the right stair on the next floor. <b>↶ undo point</b> removes the last click, <b>✔ finish at control</b> ends the route (you must be on the control's floor), <b>✕ cancel</b> throws it away. It becomes route <b>★</b> with its own metres, flights and time. It is your own record — it is <i>not</i> checked against the stair rules. <b>delete my drawn ★</b> removes it. The labyrinth works the same way: on floor 3 press <b>🌀 enter maze</b> to continue on the zoomed maze map, and <b>🌀 leave maze (B-stairs door)</b> to come out again. Starting a new leg cancels an unfinished drawing.</li>
-<li><b>🗺️ next to a name</b> (in the runner lists and split tables) means that runner has saved his route choices — open the green <b>🗺️ Everyone’s routes</b> button at the top to see them.</li>
+<li><b>🗺️ next to a name</b> (in the runner lists and split tables) means that runner has saved his route choices — press the green <b>🗺️ Everyone’s routes</b> button at the top: a window lists all runners who saved; press a name to see his choice on every leg, and press a leg to open it on the map.</li>
 <li><b>Everyone tab:</b> choose your name, tick <b>I agree</b> once, and from then on every route you mark (A/B/C, ★, 🤷) is <b>saved automatically</b> and shown publicly: the table shows how many runners chose each route on each leg, and the list below it shows every runner who has saved routes. ▶ next to a name shows the route that runner drew. Clearing a mark removes it from the public list too. Names are not verified, so please only save under your own name.</li>
 <li><b>▶▶ Play my whole course</b> plays every leg from Start to Finish using the routes you marked (A where you did not). The line under the map shows the <b>course clock</b> (model time) and your <b>real</b> time at the start of each leg.</li>
 <li><b>⚡ Race this leg</b>: up to four dots run the same route, each in its own total time and labelled with its initial — Model (black), you / the selected runner (orange), Best (green), Median (blue). Press ⏸/▶ or drag the slider to scrub; <b>✕ close race</b> returns to the steps. The dots follow the route you are viewing, so the race is exact only when that is the route they really ran.</li>
